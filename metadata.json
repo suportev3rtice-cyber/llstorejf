@@ -1,0 +1,6 @@
+{
+  "name": "LLSTORE JF",
+  "description": "Somos uma loja especializada em moda urbana, oferecendo qualidade, estilo e conforto em cada peça.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
