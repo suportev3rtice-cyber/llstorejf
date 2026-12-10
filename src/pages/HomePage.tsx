@@ -1,33 +1,6 @@
 import { Link } from "react-router-dom";
 import { KitBanner } from "../components/KitBanner";
-
-const CATEGORY_CARDS = [
-  {
-    title: "CAMISETAS",
-    href: "/catalog?category=Camisas",
-    src: "https://picsum.photos/seed/ll-tshirt-dark/400/500",
-  },
-  {
-    title: "BERMUDAS",
-    href: "/catalog?category=Bermudas",
-    src: "https://picsum.photos/seed/ll-shorts-dark/400/500",
-  },
-  {
-    title: "CONJUNTOS",
-    href: "/catalog?category=Conjuntos",
-    src: "https://picsum.photos/seed/ll-tech-fleece/400/500",
-  },
-  {
-    title: "POLOS",
-    href: "/catalog?category=Polo",
-    src: "https://picsum.photos/seed/ll-premium-polo/400/500",
-  },
-  {
-    title: "MOLETOM",
-    href: "/catalog?category=Moletons",
-    src: "https://picsum.photos/seed/ll-hoodie-black/400/500",
-  },
-];
+import { MostRequestedSection } from "../components/MostRequestedSection";
 
 interface BrandCard {
   alt: string;
@@ -78,51 +51,12 @@ const BRAND_SHOWCASE: BrandCard[] = [
 
 export function HomePage() {
   return (
-    <div className="bg-background min-h-screen">
+    <div className="bg-background min-h-screen overflow-x-hidden">
       {/* Promotional Kit Banner */}
       <KitBanner />
 
-      {/* Categories Strip */}
-      <section className="w-full py-8 md:py-12 bg-transparent">
-        <div className="container mx-auto px-4">
-          <div className="overflow-x-auto no-scrollbar md:overflow-visible">
-            <div className="flex gap-4 md:justify-center">
-              {CATEGORY_CARDS.map((category) => (
-                <div
-                  key={category.title}
-                  className="flex-none w-[180px] md:w-[220px]"
-                >
-                  <Link className="block group" to={category.href}>
-                    <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-white/5 bg-zinc-900 shadow-xl transition-all duration-500 group-hover:border-primary/50 group-hover:shadow-primary/10">
-                      <img
-                        alt={category.title}
-                        loading="lazy"
-                        className="object-cover opacity-60 transition-transform duration-700 group-hover:scale-110 group-hover:opacity-100"
-                        style={{
-                          position: "absolute",
-                          inset: 0,
-                          width: "100%",
-                          height: "100%",
-                        }}
-                        src={category.src}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-                      <div className="absolute inset-0 flex flex-col items-center justify-end p-6 space-y-3">
-                        <h3 className="text-white text-sm md:text-base font-black italic uppercase tracking-tighter text-center leading-tight drop-shadow-md">
-                          {category.title}
-                        </h3>
-                        <span className="inline-flex items-center justify-center gap-2 whitespace-nowrap ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-secondary/80 h-8 px-5 rounded-lg bg-white text-black font-black uppercase italic text-[9px] tracking-widest opacity-0 translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0">
-                          CONFIRA
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Featured Rows: OS MAIS PEDIDOS */}
+      <MostRequestedSection />
 
       {/* Brand Showcase 2x2 Grid */}
       <div className="min-h-[500px]" id="home-content">

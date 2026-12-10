@@ -14,6 +14,7 @@ export function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get("category") ?? "";
   const activeSearch = searchParams.get("search") ?? "";
+  const activeExclude = searchParams.get("exclude") ?? "";
   const activeSort = (searchParams.get("sort") as ProductSort) || "newest";
 
   const [searchInput, setSearchInput] = useState(activeSearch);
@@ -48,6 +49,7 @@ export function CatalogPage() {
     getProducts({
       category: activeCategory,
       search: activeSearch,
+      exclude: activeExclude,
       sort: activeSort,
     })
       .then((data) => {
@@ -69,10 +71,11 @@ export function CatalogPage() {
     return () => {
       active = false;
     };
-  }, [activeCategory, activeSearch, activeSort]);
+  }, [activeCategory, activeSearch, activeExclude, activeSort]);
 
   const handleCategoryClick = (catValue: string) => {
     const next = new URLSearchParams(searchParams);
+    next.delete("exclude");
     if (catValue) {
       next.set("category", catValue);
     } else {
@@ -94,6 +97,7 @@ export function CatalogPage() {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const next = new URLSearchParams(searchParams);
+    next.delete("exclude");
     const trimmed = searchInput.trim();
     if (trimmed) {
       next.set("search", trimmed);

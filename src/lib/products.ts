@@ -36,6 +36,7 @@ export interface ProductInput {
 export interface GetProductsOptions {
   category?: string | null;
   search?: string | null;
+  exclude?: string | null;
   sort?: ProductSort;
   featured?: boolean;
   includeZeroPrice?: boolean;
@@ -156,14 +157,37 @@ export async function getProducts(
     list = list.filter((p) => matchesCategory(p.category, options.category!));
   }
 
+  const normalizeSearch = (val: string) =>
+    val
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+
   if (options.search && options.search.trim()) {
-    const q = options.search.trim().toLowerCase();
+    const rawSearch = options.search.trim();
+    const terms = rawSearch.includes(",")
+      ? rawSearch
+          .split(",")
+          .map(normalizeSearch)
+          .filter(Boolean)
+      : [normalizeSearch(rawSearch)];
+
     list = list.filter((p) => {
-      const haystack = `${p.name} ${p.brand ?? ""} ${p.category} ${
-        p.description ?? ""
-      }`.toLowerCase();
-      return haystack.includes(q);
+      const haystack = normalizeSearch(
+        `${p.name} ${p.brand ?? ""} ${p.category} ${p.description ?? ""}`
+      );
+      return terms.some((term) => haystack.includes(term));
     });
+  }
+
+  if (options.exclude && options.exclude.trim()) {
+    const excluded = normalizeSearch(options.exclude);
+    if (excluded) {
+      list = list.filter(
+        (p) => !normalizeSearch(p.name).includes(excluded)
+      );
+    }
   }
 
   const sort = options.sort ?? "newest";
