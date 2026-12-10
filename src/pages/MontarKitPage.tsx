@@ -8,7 +8,12 @@ import {
   ShoppingBag,
   Sparkles,
 } from "lucide-react";
-import { getProducts, matchesCategory, type Product } from "../lib/products";
+import {
+  getProducts,
+  getSubtypeGroupForCategory,
+  matchesCategory,
+  type Product,
+} from "../lib/products";
 import { formatBRL } from "../lib/utils";
 import {
   formatPaymentSummary,
@@ -236,6 +241,7 @@ export function MontarKitPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [categoryFilter, setCategoryFilter] = useState<string>("Todos");
+  const [subtypeFilter, setSubtypeFilter] = useState<string>("");
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>(
     {}
   );
@@ -320,20 +326,46 @@ export function MontarKitPage() {
     );
   }, [products, activeStepDef]);
 
+  const subtypeGroup = useMemo(() => {
+    if (!activeStepDef || categoryFilter === "Todos") return null;
+    return getSubtypeGroupForCategory(categoryFilter);
+  }, [activeStepDef, categoryFilter]);
+
+  const visibleSubtypes = useMemo(() => {
+    if (!subtypeGroup) return [];
+    return subtypeGroup.subtypes.filter((st) =>
+      stepProducts.some((p) => st.matches(p))
+    );
+  }, [subtypeGroup, stepProducts]);
+
+  const selectedSubtype = useMemo(() => {
+    if (!subtypeGroup || !subtypeFilter) return null;
+    return subtypeGroup.subtypes.find((st) => st.id === subtypeFilter) ?? null;
+  }, [subtypeGroup, subtypeFilter]);
+
   const filteredProducts = useMemo(() => {
     if (!activeStepDef) return [];
     if (categoryFilter === "Todos") return stepProducts;
+    if (selectedSubtype) {
+      return stepProducts.filter((product) => selectedSubtype.matches(product));
+    }
     return stepProducts.filter((product) =>
       matchesKitCategory(product.category, categoryFilter)
     );
-  }, [stepProducts, activeStepDef, categoryFilter]);
+  }, [stepProducts, activeStepDef, categoryFilter, selectedSubtype]);
 
   const allThreeSelected = Boolean(
     kitState.shirt && kitState.bottom && kitState.accessory
   );
 
+  const handleCategoryFilterChange = (cat: string) => {
+    setCategoryFilter(cat);
+    setSubtypeFilter("");
+  };
+
   const goToStep = (targetStep: KitStep, fromSummary = false) => {
     setCategoryFilter("Todos");
+    setSubtypeFilter("");
     setSizeErrorProductId(null);
     setEditingFromSummary(fromSummary);
     setKitState((prev) => ({
@@ -386,6 +418,7 @@ export function MontarKitPage() {
 
     setSizeErrorProductId(null);
     setCategoryFilter("Todos");
+    setSubtypeFilter("");
 
     setKitState((prev) => {
       const nextState: KitState = {
@@ -422,6 +455,7 @@ export function MontarKitPage() {
 
   const handleClearKit = () => {
     setCategoryFilter("Todos");
+    setSubtypeFilter("");
     setSizeErrorProductId(null);
     setEditingFromSummary(false);
     setPayment({ method: null, changeFor: "", cardType: "" });
@@ -521,7 +555,7 @@ export function MontarKitPage() {
 
   return (
     <div
-      className={`bg-background min-h-screen py-8 md:py-14 ${
+      className={`bg-background min-h-screen py-8 md:py-14 overflow-x-hidden ${
         isSummary ? "pb-32 lg:pb-16" : "pb-16"
       }`}
     >
@@ -877,37 +911,78 @@ export function MontarKitPage() {
               </p>
             </div>
 
-            {/* Category Filter Tabs for current step */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter("Todos")}
-                className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
-                  categoryFilter === "Todos"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
-                }`}
-              >
-                Todos
-              </button>
+            {/* Category Filter Tabs & Subtypes for current step */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCategoryFilterChange("Todos")}
+                  className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                    categoryFilter === "Todos"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
+                  }`}
+                >
+                  Todos
+                </button>
 
-              {activeStepDef.categories.map((cat) => {
-                const isActive = categoryFilter === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
-                      isActive
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
-                    }`}
+                {activeStepDef.categories.map((cat) => {
+                  const isActive = categoryFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => handleCategoryFilterChange(cat)}
+                      className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                        isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {subtypeGroup && visibleSubtypes.length > 0 && (
+                <div className="w-full min-w-0">
+                  <div
+                    aria-label="Filtrar por tipo"
+                    className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-1"
                   >
-                    {cat}
-                  </button>
-                );
-              })}
+                    <button
+                      type="button"
+                      onClick={() => setSubtypeFilter("")}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-lg text-[11px] font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                        subtypeFilter === ""
+                          ? "bg-primary/20 border border-primary text-primary"
+                          : "bg-card/60 border border-white/10 text-zinc-400 hover:border-primary/50 hover:text-primary"
+                      }`}
+                    >
+                      {subtypeGroup.allLabel}
+                    </button>
+
+                    {visibleSubtypes.map((st) => {
+                      const isActive = subtypeFilter === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setSubtypeFilter(st.id)}
+                          className={`shrink-0 px-3.5 py-1.5 rounded-lg text-[11px] font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                            isActive
+                              ? "bg-primary/20 border border-primary text-primary"
+                              : "bg-card/60 border border-white/10 text-zinc-400 hover:border-primary/50 hover:text-primary"
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {errorMsg ? (
@@ -947,10 +1022,10 @@ export function MontarKitPage() {
                 <p className="text-sm text-muted-foreground max-w-md mx-auto">
                   Tente outro filtro acima para ver todas as peças desta etapa.
                 </p>
-                {categoryFilter !== "Todos" && (
+                {(categoryFilter !== "Todos" || subtypeFilter !== "") && (
                   <button
                     type="button"
-                    onClick={() => setCategoryFilter("Todos")}
+                    onClick={() => handleCategoryFilterChange("Todos")}
                     className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-6 text-xs font-black uppercase italic tracking-widest text-primary-foreground hover:bg-primary/90 transition-colors"
                   >
                     Ver Todas da Etapa

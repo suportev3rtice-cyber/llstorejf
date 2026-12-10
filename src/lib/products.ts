@@ -68,12 +68,20 @@ export function slugify(text: string): string {
   return base || `produto-${Date.now()}`;
 }
 
+export function normalizeForFilter(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
 export function matchesCategory(
   productCategory: string,
   filterCategory: string
 ): boolean {
-  const prod = productCategory.trim().toLowerCase();
-  const filter = filterCategory.trim().toLowerCase();
+  const prod = normalizeForFilter(productCategory);
+  const filter = normalizeForFilter(filterCategory);
   if (!filter) return true;
   if (prod === filter) return true;
 
@@ -86,7 +94,11 @@ export function matchesCategory(
   }
   if (
     (filter === "bermudas" || filter === "bermudas e shorts") &&
-    (prod === "bermudas" || prod === "bermudas e shorts" || prod.includes("bermuda"))
+    (prod === "bermudas" ||
+      prod === "bermudas e shorts" ||
+      prod === "shorts" ||
+      prod.includes("bermuda") ||
+      prod.includes("short"))
   ) {
     return true;
   }
@@ -102,8 +114,125 @@ export function matchesCategory(
   ) {
     return true;
   }
+  if (
+    (filter === "calca" || filter === "calcas") &&
+    (prod === "calca" || prod === "calcas")
+  ) {
+    return true;
+  }
 
   return false;
+}
+
+export interface SubtypeDefinition {
+  id: string;
+  label: string;
+  matches: (product: Product) => boolean;
+}
+
+export interface CategorySubtypeGroup {
+  allLabel: string;
+  subtypes: SubtypeDefinition[];
+}
+
+const CAMISETAS_SUBTYPES: CategorySubtypeGroup = {
+  allLabel: "Todas",
+  subtypes: [
+    {
+      id: "30-1",
+      label: "30.1 Street",
+      matches: (p) =>
+        matchesCategory(p.category, "Camisetas") &&
+        normalizeForFilter(p.name).includes("30.1"),
+    },
+    {
+      id: "oversized",
+      label: "Oversized",
+      matches: (p) =>
+        matchesCategory(p.category, "Camisetas") &&
+        normalizeForFilter(p.name).includes("oversized"),
+    },
+    {
+      id: "peruanas",
+      label: "Peruanas",
+      matches: (p) =>
+        matchesCategory(p.category, "Camisetas") &&
+        normalizeForFilter(p.name).includes("peruana"),
+    },
+    {
+      id: "linho",
+      label: "Linho",
+      matches: (p) =>
+        matchesCategory(p.category, "Camisetas") &&
+        normalizeForFilter(p.name).includes("linho"),
+    },
+    {
+      id: "polos",
+      label: "Polos",
+      matches: (p) => matchesCategory(p.category, "Polos"),
+    },
+  ],
+};
+
+const BERMUDAS_SUBTYPES: CategorySubtypeGroup = {
+  allLabel: "Todos",
+  subtypes: [
+    {
+      id: "linho",
+      label: "Linho",
+      matches: (p) =>
+        matchesCategory(p.category, "Bermudas e Shorts") &&
+        normalizeForFilter(p.name).includes("linho"),
+    },
+    {
+      id: "sarja-cotele",
+      label: "Sarja e Cotelê",
+      matches: (p) => {
+        if (!matchesCategory(p.category, "Bermudas e Shorts")) return false;
+        const n = normalizeForFilter(p.name);
+        return n.includes("sarja") || n.includes("cotele");
+      },
+    },
+    {
+      id: "premium",
+      label: "Premium",
+      matches: (p) =>
+        matchesCategory(p.category, "Bermudas e Shorts") &&
+        normalizeForFilter(p.name).includes("premium"),
+    },
+    {
+      id: "moletinho",
+      label: "Moletinho",
+      matches: (p) =>
+        matchesCategory(p.category, "Bermudas e Shorts") &&
+        normalizeForFilter(p.name).includes("moletinho"),
+    },
+    {
+      id: "cargo",
+      label: "Cargo",
+      matches: (p) =>
+        matchesCategory(p.category, "Bermudas e Shorts") &&
+        normalizeForFilter(p.name).includes("cargo"),
+    },
+  ],
+};
+
+export function getSubtypeGroupForCategory(
+  category: string
+): CategorySubtypeGroup | null {
+  const norm = normalizeForFilter(category);
+  if (!norm) return null;
+  if (norm === "camisetas" || norm === "camisas") {
+    return CAMISETAS_SUBTYPES;
+  }
+  if (
+    norm === "bermudas e shorts" ||
+    norm === "bermudas" ||
+    norm === "shorts"
+  ) {
+    return BERMUDAS_SUBTYPES;
+  }
+  return null;
 }
 
 function mapProductRow(row: Record<string, unknown>): Product {

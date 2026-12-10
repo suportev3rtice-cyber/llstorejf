@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import {
   getAvailableCategories,
   getProducts,
+  getSubtypeGroupForCategory,
   matchesCategory,
+  normalizeForFilter,
   type Product,
   type ProductSort,
 } from "../lib/products";
@@ -13,13 +15,14 @@ import { formatBRL } from "../lib/utils";
 export function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get("category") ?? "";
+  const activeTipo = normalizeForFilter(searchParams.get("tipo") ?? "");
   const activeSearch = searchParams.get("search") ?? "";
   const activeExclude = searchParams.get("exclude") ?? "";
   const activeSort = (searchParams.get("sort") as ProductSort) || "newest";
 
   const [searchInput, setSearchInput] = useState(activeSearch);
   const [categories, setCategories] = useState<string[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [rawProducts, setRawProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -47,14 +50,13 @@ export function CatalogPage() {
     setErrorMsg(null);
 
     getProducts({
-      category: activeCategory,
       search: activeSearch,
       exclude: activeExclude,
       sort: activeSort,
     })
       .then((data) => {
         if (active) {
-          setProducts(data);
+          setRawProducts(data);
         }
       })
       .catch((err: Error) => {
@@ -71,15 +73,54 @@ export function CatalogPage() {
     return () => {
       active = false;
     };
-  }, [activeCategory, activeSearch, activeExclude, activeSort]);
+  }, [activeSearch, activeExclude, activeSort]);
+
+  const subtypeGroup = useMemo(
+    () => getSubtypeGroupForCategory(activeCategory),
+    [activeCategory]
+  );
+
+  const visibleSubtypes = useMemo(() => {
+    if (!subtypeGroup) return [];
+    return subtypeGroup.subtypes.filter((st) =>
+      rawProducts.some((p) => st.matches(p))
+    );
+  }, [subtypeGroup, rawProducts]);
+
+  const selectedSubtype = useMemo(() => {
+    if (!subtypeGroup || !activeTipo) return null;
+    return subtypeGroup.subtypes.find((st) => st.id === activeTipo) ?? null;
+  }, [subtypeGroup, activeTipo]);
+
+  const products = useMemo(() => {
+    if (!activeCategory) return rawProducts;
+    if (selectedSubtype) {
+      return rawProducts.filter((p) => selectedSubtype.matches(p));
+    }
+    if (activeTipo) {
+      return [];
+    }
+    return rawProducts.filter((p) => matchesCategory(p.category, activeCategory));
+  }, [rawProducts, activeCategory, selectedSubtype, activeTipo]);
 
   const handleCategoryClick = (catValue: string) => {
     const next = new URLSearchParams(searchParams);
     next.delete("exclude");
+    next.delete("tipo");
     if (catValue) {
       next.set("category", catValue);
     } else {
       next.delete("category");
+    }
+    setSearchParams(next);
+  };
+
+  const handleTipoClick = (tipoId: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (tipoId) {
+      next.set("tipo", tipoId);
+    } else {
+      next.delete("tipo");
     }
     setSearchParams(next);
   };
@@ -113,7 +154,7 @@ export function CatalogPage() {
   };
 
   return (
-    <div className="bg-background min-h-screen py-10 md:py-16">
+    <div className="bg-background min-h-screen py-10 md:py-16 overflow-x-hidden">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-screen-xl space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/10 pb-8">
           <div className="space-y-2">
@@ -128,8 +169,8 @@ export function CatalogPage() {
                       ? "peça encontrada"
                       : "peças encontradas"
                   }${activeCategory ? ` · ${activeCategory}` : ""}${
-                    activeSearch ? ` · "${activeSearch}"` : ""
-                  }`}
+                    selectedSubtype ? ` · ${selectedSubtype.label}` : ""
+                  }${activeSearch ? ` · "${activeSearch}"` : ""}`}
             </p>
           </div>
 
@@ -156,70 +197,112 @@ export function CatalogPage() {
           </form>
         </div>
 
-        {/* Dynamic Category Filter Tabs & Sort */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleCategoryClick("")}
-              className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
-                activeCategory === ""
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
-              }`}
-            >
-              Todos
-            </button>
-
-            {categories.map((cat) => {
-              const isActive =
-                activeCategory !== "" && matchesCategory(cat, activeCategory);
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => handleCategoryClick(cat)}
-                  className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
-
-            {(activeCategory || activeSearch) && (
+        {/* Dynamic Category Filter Tabs, Subtypes & Sort */}
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleClearFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-white transition-colors"
+                onClick={() => handleCategoryClick("")}
+                className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                  activeCategory === ""
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
+                }`}
               >
-                <X className="h-3.5 w-3.5" />
-                Limpar filtros
+                Todos
               </button>
-            )}
+
+              {categories.map((cat) => {
+                const isActive =
+                  activeCategory !== "" && matchesCategory(cat, activeCategory);
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleCategoryClick(cat)}
+                    className={`px-4 py-2 rounded-lg text-xs font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card border border-white/10 text-zinc-300 hover:border-primary/50 hover:text-primary"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+
+              {(activeCategory || activeTipo || activeSearch) && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-white transition-colors"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Limpar filtros
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <label
+                htmlFor="catalog-sort"
+                className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
+              >
+                Ordenar:
+              </label>
+              <select
+                id="catalog-sort"
+                value={activeSort}
+                onChange={(e) => handleSortChange(e.target.value as ProductSort)}
+                className="h-10 rounded-lg border border-white/10 bg-card px-3 text-xs font-bold uppercase tracking-wider text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="newest">Mais novos</option>
+                <option value="price_asc">Menor preço</option>
+                <option value="price_desc">Maior preço</option>
+              </select>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <label
-              htmlFor="catalog-sort"
-              className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
-            >
-              Ordenar:
-            </label>
-            <select
-              id="catalog-sort"
-              value={activeSort}
-              onChange={(e) => handleSortChange(e.target.value as ProductSort)}
-              className="h-10 rounded-lg border border-white/10 bg-card px-3 text-xs font-bold uppercase tracking-wider text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="newest">Mais novos</option>
-              <option value="price_asc">Menor preço</option>
-              <option value="price_desc">Maior preço</option>
-            </select>
-          </div>
+          {/* Second Row: Subtypes for active category */}
+          {subtypeGroup && visibleSubtypes.length > 0 && (
+            <div className="w-full min-w-0">
+              <div
+                aria-label="Filtrar por tipo"
+                className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleTipoClick("")}
+                  className={`shrink-0 px-3.5 py-1.5 rounded-lg text-[11px] font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                    activeTipo === ""
+                      ? "bg-primary/20 border border-primary text-primary"
+                      : "bg-card/60 border border-white/10 text-zinc-400 hover:border-primary/50 hover:text-primary"
+                  }`}
+                >
+                  {subtypeGroup.allLabel}
+                </button>
+
+                {visibleSubtypes.map((st) => {
+                  const isActive = activeTipo === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => handleTipoClick(st.id)}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-lg text-[11px] font-black uppercase italic tracking-wider transition-colors whitespace-nowrap ${
+                        isActive
+                          ? "bg-primary/20 border border-primary text-primary"
+                          : "bg-card/60 border border-white/10 text-zinc-400 hover:border-primary/50 hover:text-primary"
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {errorMsg ? (
@@ -258,7 +341,7 @@ export function CatalogPage() {
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
               Não encontramos peças para o filtro selecionado.
             </p>
-            {(activeCategory || activeSearch) && (
+            {(activeCategory || activeTipo || activeSearch) && (
               <button
                 type="button"
                 onClick={handleClearFilters}
